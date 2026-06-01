@@ -1,0 +1,282 @@
+// KumbhPath - Complete Database Schema for Nashik Kumbh Mela 2027 Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enums
+enum UserRole {
+  TOURIST
+  DRIVER
+  ADMIN
+}
+
+enum AuthProvider {
+  GOOGLE
+  EMAIL
+  PHONE
+}
+
+enum VehicleType {
+  BIKE
+  AUTO
+  CAB
+  SUV
+}
+
+enum BookingStatus {
+  SEARCHING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum TourCategory {
+  SPIRITUAL
+  HERITAGE
+  NATURE
+  WINE
+  FESTIVAL
+}
+
+enum TourBookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum PaymentType {
+  RIDE
+  TOUR
+}
+
+enum PaymentGatewayStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+enum ReviewTarget {
+  DRIVER
+  PACKAGE
+}
+
+enum AttractionType {
+  TEMPLE
+  GHAT
+  MONUMENT
+  NATURE
+}
+
+enum CrowdLevel {
+  LOW
+  MODERATE
+  HIGH
+  CRITICAL
+}
+
+// Models
+model User {
+  id           String       @id @default(cuid())
+  name         String?
+  email        String?      @unique
+  phone        String?      @unique
+  role         UserRole     @default(TOURIST)
+  authProvider AuthProvider @default(GOOGLE)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  driver       Driver?
+  bookings     Booking[]
+  tourBookings TourBooking[]
+  payments     Payment[]
+  reviews      Review[]
+  notifications Notification[]
+
+  @@index([email])
+  @@index([phone])
+  @@map("users")
+}
+
+model Driver {
+  id            String      @id @default(cuid())
+  userId        String      @unique
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicleType   VehicleType
+  vehicleNumber String
+  isVerified    Boolean     @default(false)
+  isAvailable   Boolean     @default(true)
+  currentLat    Float?
+  currentLng    Float?
+  rating        Float?      @default(5.0)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  bookings      Booking[]
+
+  @@index([isAvailable, isVerified])
+  @@map("drivers")
+}
+
+model Booking {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  driverId        String?
+  driver          Driver?       @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  vehicleType     VehicleType
+  pickupAddress   String
+  pickupLat       Float
+  pickupLng       Float
+  dropoffAddress  String
+  dropoffLat      Float
+  dropoffLng      Float
+  distanceKm      Float
+  fareEstimate    Int
+  fareFinal       Int?
+  status          BookingStatus @default(SEARCHING)
+  paymentStatus   PaymentStatus @default(PENDING)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  payments        Payment[]
+
+  @@index([userId, createdAt])
+  @@index([driverId])
+  @@index([status])
+  @@map("bookings")
+}
+
+model TourPackage {
+  id             String       @id @default(cuid())
+  name           String
+  slug           String       @unique
+  category       TourCategory
+  description    Json
+  highlights     String[]
+  inclusions     String[]
+  pricePerPerson Int
+  images         String[]
+  isActive       Boolean      @default(true)
+  isFeatured     Boolean      @default(false)
+  duration       String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  tourBookings   TourBooking[]
+
+  @@index([isActive])
+  @@index([category])
+  @@index([isFeatured])
+  @@map("tour_packages")
+}
+
+model TourBooking {
+  id           String            @id @default(cuid())
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  packageId    String
+  package      TourPackage       @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  bookingDate  DateTime
+  numAdults    Int               @default(1)
+  numChildren  Int               @default(0)
+  totalAmount  Int
+  status       TourBookingStatus @default(PENDING)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  payments     Payment[]
+
+  @@index([userId, createdAt])
+  @@index([packageId])
+  @@index([status])
+  @@map("tour_bookings")
+}
+
+model Payment {
+  id                String               @id @default(cuid())
+  userId            String
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookingId         String?
+  booking           Booking?             @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  tourBookingId     String?
+  tourBooking       TourBooking?         @relation(fields: [tourBookingId], references: [id], onDelete: SetNull)
+  bookingType       PaymentType
+  razorpayOrderId   String               @unique
+  razorpayPaymentId String?
+  amount            Int
+  status            PaymentGatewayStatus @default(CREATED)
+  paymentMethod     String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([userId])
+  @@index([bookingId])
+  @@index([tourBookingId])
+  @@index([razorpayOrderId])
+  @@map("payments")
+}
+
+model Review {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  targetId   String
+  targetType ReviewTarget
+  rating     Int
+  body       String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([targetId, targetType])
+  @@index([userId])
+  @@map("reviews")
+}
+
+model Attraction {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  type        AttractionType
+  description String
+  lat         Float
+  lng         Float
+  openingTime String?
+  closingTime String?
+  crowdLevel  CrowdLevel   @default(LOW)
+  audioGuideUrl String?
+  images      String[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([type])
+  @@index([crowdLevel])
+  @@map("attractions")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
